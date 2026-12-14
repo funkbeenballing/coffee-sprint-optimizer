@@ -103,6 +103,9 @@ details summary{cursor:pointer;font-weight:600}
 #sheet td{transition:opacity .4s}
 tr.rowhide td{opacity:0}
 .hb{transition:width .6s ease-out,left .6s ease-out}
+.grid2>*,.sprints>*,.kpis>*,.rules>*{min-width:0}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scroll table{min-width:560px}
 .cap{margin:8px 0 12px}
 .capnum{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .capnum .big{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1;font-variant-numeric:tabular-nums}
@@ -177,7 +180,7 @@ tr.rowhide td{opacity:0}
 
 <div class="card">
   <h2>Scoresheet</h2>
-  <table id="sheet"></table>
+  <div class="scroll"><table id="sheet"></table></div>
 </div>
 
 <div class="grid2">
@@ -190,14 +193,14 @@ tr.rowhide td{opacity:0}
     <h2>Every possible game: all 27 dice sequences</h2>
     <div class="legend"><span><i style="background:var(--s1)"></i>A · plan before roll</span><span><i style="background:var(--s2)"></i>B · plan after roll</span><span><i style="background:var(--s3)"></i>Naive baseline</span><span>▮ = average</span></div>
     <svg id="strip" width="100%" height="190"></svg>
-    <table id="statTable" style="margin-top:6px"></table>
+    <div class="scroll"><table id="statTable" style="margin-top:6px"></table></div>
   </div>
 </div>
 
 <div class="card">
   <details>
     <summary>Story library (all 26 cards)</summary>
-    <table class="lib" id="lib" style="margin-top:10px"></table>
+    <div class="scroll"><table class="lib" id="lib" style="margin-top:10px"></table></div>
   </details>
 </div>
 <div class="note">Exact results: every dice outcome is equally likely, so averages are taken over all 27 sequences rather than sampled. The sprint-1 decision comes from an opening book computed offline by this same engine; sprints 2 and 3 are solved live in your browser.</div>
@@ -239,10 +242,10 @@ $("dice").innerHTML = [1,2,3].map(i => `<div class="dwrap"><button class="dbox" 
   face($("d"+i), dv[i-1]); setBand(i, dv[i-1]);
   $("d"+i).onclick = () => { if (busy) return; dv[i-1] = dv[i-1] % 6 + 1; face($("d"+i), dv[i-1]); setBand(i, dv[i-1], true); };
 });
-$("rollBtn").onclick = () => { if (busy) return; dv = dv.map(() => 1 + Math.floor(Math.random()*6)); run(); };
-$("modeSeg").querySelectorAll("button").forEach(b => b.onclick = () => { if (busy) return; mode = b.dataset.m; $("modeSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); $("modeHelp").innerHTML = MODE_HELP[mode]; run(); });
+$("rollBtn").onclick = () => { if (busy) return; userRun = true; dv = dv.map(() => 1 + Math.floor(Math.random()*6)); run(); };
+$("modeSeg").querySelectorAll("button").forEach(b => b.onclick = () => { if (busy) return; userRun = true; mode = b.dataset.m; $("modeSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); $("modeHelp").innerHTML = MODE_HELP[mode]; run(); });
 $("modeHelp").innerHTML = MODE_HELP[mode];
-$("runBtn").onclick = () => { if (!busy) run(); };
+$("runBtn").onclick = () => { if (!busy){ userRun = true; run(); } };
 $("skipBtn").onclick = () => { fast = true; };
 
 const cache = {};
@@ -278,9 +281,10 @@ async function tumble(i, v){
 }
 
 // ---------- run ----------
+let userRun = false;
 function run(){
   const dice = dv.slice();
-  busy = true; fast = reduced;
+  busy = true; fast = reduced || !userRun;
   const btn = $("runBtn"); btn.disabled = true; $("rollBtn").disabled = true; btn.innerHTML = '<span class="spinner"></span>Solving…';
   setTimeout(async () => {
     const key = mode + dice.map(d => band(d)).join("");
@@ -367,13 +371,13 @@ async function animate(g, dice, ms){
   shell(g, ms);
   drawStrip(dice, true);
   const ctl = $("dice").closest(".card").getBoundingClientRect();
-  if (ctl.top < 0 || ctl.top > innerHeight * 0.5) $("dice").closest(".card").scrollIntoView({ block: "start", behavior: fast ? "auto" : "smooth" });
+  if (userRun && (ctl.top < 0 || ctl.top > innerHeight * 0.5)) $("dice").closest(".card").scrollIntoView({ block: "start", behavior: fast ? "auto" : "smooth" });
   let mask = 0, shown = 0;
   for (const sp of g.sprints){
     const i = sp.sprint, card = $("sp"+i);
     card.classList.remove("wait"); card.classList.add("active");
     const r = card.getBoundingClientRect();
-    if (i > 1 && (r.top > innerHeight * 0.6 || r.top < 0)) card.scrollIntoView({ block: "start", behavior: fast ? "auto" : "smooth" });
+    if (userRun && i > 1 && (r.top > innerHeight * 0.6 || r.top < 0)) card.scrollIntoView({ block: "start", behavior: fast ? "auto" : "smooth" });
     await sleep(sp.plan ? 600 : 250);
     await tumble(i, sp.die);
     const pip = $("pip"+i); pip.textContent = sp.die; void pip.offsetWidth; pip.classList.add("landed");
