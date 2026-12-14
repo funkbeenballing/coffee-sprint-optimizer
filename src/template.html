@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coffee Service Team Sprint Optimizer</title>
+<meta name="claude:search" content="Interactive simulator for the Coffee Service Team Scrum game. Pick dice rolls or randomize them and watch an expectimax optimizer choose user stories across three sprints to maximize business value and stakeholder happiness. Compares planning before the roll, planning after the roll and a naive baseline, with a scoresheet, happiness bars and a chart of all 27 possible games.">
+<style>
+:root{color-scheme:light;
+  --bg:#f6f1ea; --card:#ffffff; --ink:#1f1a16; --ink2:#6b6159; --line:#e6ddd2; --soft:#efe7dc;
+  --brew:#5a3a22; --brew2:#8a5a35;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894;
+  --pos:#257de0; --neg:#ec4647; --done:#e8f3ea; --doneink:#1d6b2c; --skip:#fbeaea; --skipink:#a23434;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+header h1{margin:0;font-size:26px;letter-spacing:-.3px}
+header p{margin:6px 0 0;color:var(--ink2);max-width:780px}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--brew2);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:16px}
+h2{font-size:16px;margin:0 0 10px}
+.rules{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+.rule b{display:block;font-size:12px;color:var(--brew2);text-transform:uppercase;letter-spacing:.6px;margin-bottom:2px}
+.controls{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:8px 12px;cursor:pointer;font:inherit;color:var(--ink2);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--brew);color:#fff}
+label.lbl{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px;font-weight:600}
+.btn{border:1px solid var(--brew);background:#fff;color:var(--brew);border-radius:9px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--brew);color:#fff}
+.btn:disabled{opacity:.5;cursor:wait}
+.modehelp{font-size:13px;color:var(--ink2);margin-top:10px;max-width:900px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.5px}
+.kpi .k{font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.6px}
+.kpi .s{font-size:12px;color:var(--ink2)}
+.sprints{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sp{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.sp h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.pip{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:7px;background:var(--brew);color:#fff;font-weight:700}
+.vel{font-size:13px;color:var(--ink2);margin:6px 0}
+.bar{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin:4px 0 10px}
+.bar i{display:block;height:100%;background:var(--brew2);border-radius:5px}
+.story{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-radius:8px;margin-bottom:4px;font-size:13px;border:1px solid var(--line)}
+.story.done{background:var(--done);border-color:#cfe5d3}
+.story.skip{background:var(--skip);border-color:#f0d2d2;color:var(--skipink)}
+.story .id{font-weight:700;min-width:28px}
+.story .meta{margin-left:auto;white-space:nowrap;color:var(--ink2);font-size:12px}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:1px 6px;border-radius:5px;margin-right:4px;background:var(--soft);color:var(--brew)}
+.tag.core{background:#e0ecfb;color:#1b5fb0}.tag.s1{background:#fdeadf;color:#a5491a}.tag.s2{background:#f3e5f0;color:#8a3a78}
+.fx{font-size:12px;color:var(--brew2);margin-top:2px}
+.note{font-size:12px;color:var(--ink2);margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:center}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink2);font-weight:600;background:#faf6f0}
+td.l,th.l{text-align:left}
+tr.tot td{font-weight:700;background:#faf6f0}
+.neg{color:var(--neg)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hrow{display:grid;grid-template-columns:120px 1fr 44px;align-items:center;gap:8px;margin:7px 0;font-size:13px}
+.htrack{position:relative;height:16px;background:var(--soft);border-radius:4px}
+.htrack .mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#b9ab9b}
+.htrack .hb{position:absolute;top:2px;height:12px;border-radius:4px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin-bottom:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:#1f1a16;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;opacity:0;transition:opacity .1s;z-index:9;max-width:260px}
+.lib td{font-size:12.5px}
+.muted{color:var(--ink2)}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+details summary{cursor:pointer;font-weight:600}
+.dtray{display:flex;gap:14px}
+.dwrap{display:flex;flex-direction:column;align-items:center;gap:4px}
+.dbox{width:54px;height:54px;border-radius:12px;background:#fff;border:2px solid var(--brew);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px;cursor:pointer;box-shadow:0 3px 0 var(--brew)}
+.dbox:focus-visible,.btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--s1);outline-offset:2px}
+.dbox .p{width:9px;height:9px;border-radius:50%;place-self:center}
+.dbox .p.on{background:var(--brew)}
+.dbox.rolling,.pip.rolling{animation:tumble .32s linear infinite}
+.dbox.landed,.pip.landed{animation:land .45s cubic-bezier(.2,1.6,.4,1)}
+.db{font-size:12px;font-weight:700;padding:1px 8px;border-radius:10px;background:var(--soft);color:var(--ink2);min-width:34px;text-align:center}
+.db.neg{background:#fbeaea;color:#a23434}.db.pos{background:#e8f3ea;color:#1d6b2c}
+.db.pop{animation:pop .45s ease-out}
+.dl{font-size:11px;color:var(--ink2)}
+@keyframes tumble{0%{transform:translateY(0) rotate(0)}50%{transform:translateY(-12px) rotate(180deg)}100%{transform:translateY(0) rotate(360deg)}}
+@keyframes land{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.sp{transition:opacity .3s,box-shadow .3s,border-color .3s}
+.sp.wait{opacity:.45}
+.sp.active{border-color:var(--brew2);box-shadow:0 0 0 3px #e9d9c8}
+.lock{display:inline-block;font-size:11px;font-weight:700;color:var(--brew);background:var(--soft);padding:2px 8px;border-radius:6px;margin-top:6px}
+.story{transition:background .25s,opacity .25s,transform .2s,border-color .25s}
+.story.queued{opacity:.55;background:#fff;border-style:dashed}
+.story.hide{display:none}
+.story.working{opacity:1;transform:translateX(5px);border-color:var(--brew2);border-style:solid}
+.story.in{animation:pop .3s ease-out}
+.story.shake{animation:shake .4s}
+.bar i{transition:width .3s ease-out}
+#sheet td{transition:opacity .4s}
+tr.rowhide td{opacity:0}
+.hb{transition:width .6s ease-out,left .6s ease-out}
+.cap{margin:8px 0 12px}
+.capnum{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.capnum .big{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1;font-variant-numeric:tabular-nums}
+.capnum .big.upc{color:#1d6b2c}.capnum .big.downc{color:#a23434}
+.capnum .unit{font-size:12px;color:var(--ink2)}
+.delta{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:auto}
+.delta.pos{background:#e8f3ea;color:#1d6b2c}.delta.neg{background:#fbeaea;color:#a23434}.delta.zero{background:var(--soft);color:var(--ink2)}
+.delta.pop{animation:pop .45s ease-out}
+.ctrack{position:relative;height:26px;margin-top:8px;background:repeating-linear-gradient(90deg,#f7f2eb 0 2px,#f1ebe2 2px 4px);border-radius:6px;overflow:visible}
+.ctrack .tick{position:absolute;top:0;bottom:0;width:1px;background:#fff;opacity:.7;z-index:1}
+.czone{position:absolute;left:0;top:0;bottom:0;background:#e9dccb;border-radius:6px;transition:width .65s cubic-bezier(.3,1.3,.5,1)}
+.cdelta{position:absolute;top:0;bottom:0;transition:width .65s ease-out;border-radius:0 6px 6px 0}
+.cdelta.gain{background:#bfe0c6}
+.cdelta.loss{background:repeating-linear-gradient(135deg,#f3c6c6 0 5px,#fbeaea 5px 10px);animation:pop .4s ease-out}
+.cused{position:absolute;left:0;top:3px;bottom:3px;display:flex;gap:2px;z-index:2;width:100%}
+.cused .seg{background:var(--brew);color:#fff;font-size:9.5px;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:4px;overflow:hidden;white-space:nowrap;animation:drop .3s ease-out;flex:none}
+.ghost{position:absolute;top:3px;bottom:3px;background:var(--neg);opacity:.75;border-radius:4px;z-index:3;animation:shake .4s}
+.cplan{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--brew);z-index:4}
+.cplan span{position:absolute;top:calc(100% + 1px);left:-30px;width:60px;text-align:center;font-size:10px;color:var(--brew);font-weight:600}
+.cap .vel{margin-top:16px}
+@keyframes drop{0%{transform:translateY(-14px) scaleX(.6);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:860px){.rules,.kpis{grid-template-columns:1fr 1fr}.sprints,.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Agile sprint simulation · Expectimax optimizer</div>
+  <h1>Coffee Service Team Sprint Optimizer</h1>
+  <p>An algorithm that plays the Coffee Service Team Scrum game: it picks user stories across 3 sprints to maximize business value and stakeholder happiness when the sprint's hours depend on a die roll. Roll random dice or enter your own, then compare committing to a plan <em>before</em> the roll with reacting <em>after</em> it.</p>
+</header>
+
+<div class="rules">
+  <div class="rule"><b>Velocity</b>Planned 15 SP. Roll 1-2: minus 2 · 3-4: as planned · 5-6: plus 2</div>
+  <div class="rule"><b>Score</b>Cumulative BV ×100 + each stakeholder's final happiness ×25</div>
+  <div class="rule"><b>Cards</b>26 stories. A round-N card unlocks in sprint N and carries forward</div>
+  <div class="rule"><b>Effects</b>Special cards (13, 14, 16, 25, 3/19, 26) kick in the sprint after they're done</div>
+</div>
+
+<div class="card">
+  <div class="controls">
+    <div>
+      <label class="lbl">Planning mode</label>
+      <div class="seg" id="modeSeg">
+        <button data-m="A" class="on">A · Plan before roll</button>
+        <button data-m="B">B · Plan after roll</button>
+        <button data-m="G">Naive baseline</button>
+      </div>
+    </div>
+    <div>
+      <label class="lbl">Dice: click a die to set it, or roll</label>
+      <div class="dtray" id="dice"></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="rollBtn">Roll random</button>
+      <button class="btn primary" id="runBtn">Run simulation</button>
+      <button class="btn" id="skipBtn" hidden>Skip animation</button>
+    </div>
+  </div>
+  <div class="modehelp" id="modeHelp"></div>
+</div>
+
+<div class="kpis" style="margin-top:16px">
+  <div class="kpi"><div class="k">Final score</div><div class="v" id="kScore">–</div><div class="s" id="kScoreS"></div></div>
+  <div class="kpi"><div class="k">Business value</div><div class="v" id="kBV">–</div><div class="s">×100 points</div></div>
+  <div class="kpi"><div class="k">Stakeholder happiness</div><div class="v" id="kH">–</div><div class="s">sum of 5 stakeholders ×25 points</div></div>
+  <div class="kpi"><div class="k">Same dice, other modes</div><div class="v" style="font-size:15px;line-height:1.6" id="kOther">–</div></div>
+</div>
+
+<div style="margin-top:16px" class="sprints" id="sprints"></div>
+
+<div class="card">
+  <h2>Scoresheet</h2>
+  <table id="sheet"></table>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h2>Stakeholder happiness (end of game)</h2>
+    <div id="hap"></div>
+    <div class="note">Bars run left of center when a stakeholder ends up unhappy.</div>
+  </div>
+  <div class="card">
+    <h2>Every possible game: all 27 dice sequences</h2>
+    <div class="legend"><span><i style="background:var(--s1)"></i>A · plan before roll</span><span><i style="background:var(--s2)"></i>B · plan after roll</span><span><i style="background:var(--s3)"></i>Naive baseline</span><span>▮ = average</span></div>
+    <svg id="strip" width="100%" height="190"></svg>
+    <table id="statTable" style="margin-top:6px"></table>
+  </div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>Story library (all 26 cards)</summary>
+    <table class="lib" id="lib" style="margin-top:10px"></table>
+  </details>
+</div>
+<div class="note">Exact results: every dice outcome is equally likely, so averages are taken over all 27 sequences rather than sampled. The sprint-1 decision comes from an opening book computed offline by this same engine; sprints 2 and 3 are solved live in your browser.</div>
+</div>
+<div id="tip"></div>
+
+<script>
+__ENGINE__
+</script>
+<script>
+const BOOK = __BOOK__;
+const STATS = __STATS__;
+const C = window.CoffeeSim; C.setBook(BOOK);
+const MODE_NAME = {A:"A · Plan before roll", B:"B · Plan after roll", G:"Naive baseline"};
+const MODE_HELP = {
+  A:"<b>Mode A, the system's approach.</b> Before rolling, the algorithm commits to a ranked sprint backlog: <span class='tag core'>core</span> stories fit even a bad roll, <span class='tag s1'>stretch 1</span> get done on a normal roll, <span class='tag s2'>stretch 2</span> only on a lucky roll. The team works the list top-down and skips anything that no longer fits.",
+  B:"<b>Mode B, how we played in class.</b> Roll first, see the hours, then pick the best set. It's the perfect-information benchmark: the most any team can expect to score.",
+  G:"<b>Naive baseline.</b> After the roll, take stories in order of BV per story point. Shows what a sensible but non-optimized team scores."
+};
+let mode = "A";
+const $ = id => document.getElementById(id);
+const tip = $("tip");
+function showTip(e, html){ tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip(){ tip.style.opacity = 0; }
+const band = d => d <= 2 ? "−2" : d <= 4 ? "±0" : "+2";
+
+// ---------- dice tray ----------
+const PIPS = {1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let dv = [3,3,3];
+function face(el, v){ el.innerHTML = [...Array(9)].map((_, k) => `<i class="p${PIPS[v].includes(k) ? " on" : ""}"></i>`).join(""); }
+function setBand(i, v, popIt){
+  const b = $("db"+i); b.textContent = band(v);
+  b.className = "db " + (v <= 2 ? "neg" : v >= 5 ? "pos" : "");
+  if (popIt){ void b.offsetWidth; b.classList.add("pop"); }
+}
+$("dice").innerHTML = [1,2,3].map(i => `<div class="dwrap"><button class="dbox" id="d${i}" aria-label="Sprint ${i} die, click to change"></button><span class="db" id="db${i}"></span><span class="dl">Sprint ${i}</span></div>`).join("");
+[1,2,3].forEach(i => {
+  face($("d"+i), dv[i-1]); setBand(i, dv[i-1]);
+  $("d"+i).onclick = () => { if (busy) return; dv[i-1] = dv[i-1] % 6 + 1; face($("d"+i), dv[i-1]); setBand(i, dv[i-1], true); };
+});
+$("rollBtn").onclick = () => { if (busy) return; dv = dv.map(() => 1 + Math.floor(Math.random()*6)); run(); };
+$("modeSeg").querySelectorAll("button").forEach(b => b.onclick = () => { if (busy) return; mode = b.dataset.m; $("modeSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); $("modeHelp").innerHTML = MODE_HELP[mode]; run(); });
+$("modeHelp").innerHTML = MODE_HELP[mode];
+$("runBtn").onclick = () => { if (!busy) run(); };
+$("skipBtn").onclick = () => { fast = true; };
+
+const cache = {};
+function playCached(m, dice){ const k = m + dice.map(d => band(d)).join(""); if (!cache[k]) cache[k] = C.play(m, dice); return cache[k]; }
+
+function tiers(sp){
+  const t = {};
+  if (!sp.plan) return t;
+  const lists = [-2,0,2].map(d => { let left = sp.planned + d; const done = new Set(); for (const id of sp.plan){ const c = sp.costs[id]; if (c <= left){ left -= c; done.add(id);} } return done; });
+  sp.plan.forEach(id => t[id] = lists[0].has(id) ? "core" : lists[1].has(id) ? "s1" : lists[2].has(id) ? "s2" : "x");
+  return t;
+}
+
+// ---------- animation helpers ----------
+let busy = false, fast = false;
+const sleep = ms => new Promise(r => setTimeout(r, fast ? 0 : ms));
+function countTo(el, from, to, dur){
+  return new Promise(res => {
+    if (fast){ el.textContent = to.toLocaleString(); return res(); }
+    const t0 = performance.now();
+    (function step(t){ const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * e).toLocaleString();
+      if (k < 1) requestAnimationFrame(step); else res(); })(t0);
+  });
+}
+async function tumble(i, v){
+  const el = $("d"+i), pip = $("pip"+i);
+  el.classList.remove("landed"); el.classList.add("rolling"); pip && pip.classList.add("rolling");
+  for (let n = 0; n < 9 && !fast; n++){ const f = 1 + Math.floor(Math.random()*6); face(el, f); if (pip) pip.textContent = f; await sleep(70); }
+  el.classList.remove("rolling"); pip && pip.classList.remove("rolling"); face(el, v); void el.offsetWidth; el.classList.add("landed");
+  setBand(i, v, true);
+  await sleep(350);
+}
+
+// ---------- run ----------
+function run(){
+  const dice = dv.slice();
+  busy = true; fast = reduced;
+  const btn = $("runBtn"); btn.disabled = true; $("rollBtn").disabled = true; btn.innerHTML = '<span class="spinner"></span>Solving…';
+  setTimeout(async () => {
+    const key = mode + dice.map(d => band(d)).join("");
+    const wasCached = !!cache[key];
+    const t0 = performance.now();
+    const g = playCached(mode, dice);
+    const ms = wasCached ? null : Math.round(performance.now() - t0);
+    btn.textContent = "Playing…"; $("skipBtn").hidden = false;
+    await animate(g, dice, ms);
+    $("skipBtn").hidden = true;
+    btn.disabled = false; $("rollBtn").disabled = false; btn.textContent = "Run simulation"; busy = false;
+    setTimeout(() => {
+      const others = ["A","B","G"].filter(x => x !== mode).map(x => `${MODE_NAME[x]}: <b>${playCached(x, dice).score.toLocaleString()}</b>`);
+      $("kOther").innerHTML = others.join("<br>");
+    }, 30);
+  }, 30);
+}
+
+const SH = ["Facility Mgmt","Line Mgr","Project A","Project B","Works Council"];
+const CAPMAX = 21;
+
+function shell(g, ms){
+  const all = STATS[mode].map(r => r.score);
+  const avg = all.reduce((a,b) => a+b, 0) / all.length;
+  $("kScore").textContent = "0";
+  $("kScoreS").textContent = `Mode average over all 27 games: ${Math.round(avg).toLocaleString()} · ${ms === null ? 'already solved this session' : 'solved in ' + ms + ' ms'}`;
+  $("kBV").textContent = "0"; $("kH").textContent = "0"; $("kOther").textContent = "after the game…";
+  [1,2,3].forEach(i => { $("db"+i).textContent = "?"; $("db"+i).className = "db"; });
+
+  $("sprints").innerHTML = g.sprints.map(sp => {
+    const t = tiers(sp);
+    let rows;
+    if (sp.plan) {
+      rows = sp.plan.map(id => {
+        const tg = t[id];
+        const tagHtml = tg === "core" ? "<span class='tag core'>core</span>" : tg === "s1" ? "<span class='tag s1'>stretch 1</span>" : tg === "s2" ? "<span class='tag s2'>stretch 2</span>" : "<span class='tag'>backup</span>";
+        return storyRow(C.BY[id], sp.costs[id], sp.done.includes(id) ? "done" : "skip", tagHtml, "queued");
+      }).join("");
+    } else rows = sp.done.map(id => storyRow(C.BY[id], sp.costs[id], "done", "", "hide")).join("") || "<div class='muted'>No stories fit.</div>";
+    const extra = [];
+    if (sp.planned > 15) extra.push(`Planned velocity ${sp.planned} includes card bonuses (16: +1 permanent, 25: +3 next sprint).`);
+    if (sp.blocked26 && sp.sprint >= 2) extra.push("Story 26 locked: Facility Mgmt happiness below 5 at sprint start.");
+    const lock = sp.plan ? `<div class="lock">Plan locked before the roll</div>` : `<div class="lock">Waiting for the roll, then choosing</div>`;
+    return `<div class="sp wait" id="sp${sp.sprint}"><h3>Sprint ${sp.sprint} <span class="pip" id="pip${sp.sprint}">?</span></h3>
+      ${lock}
+      <div class="cap">
+        <div class="capnum"><span class="big" id="cn${sp.sprint}">${sp.planned}</span><span class="unit">SP capacity</span><span class="delta" id="cd${sp.sprint}"></span></div>
+        <div class="ctrack">
+          ${Array.from({length: CAPMAX - 1}, (_, k) => `<i class="tick" style="left:${(k+1)/CAPMAX*100}%"></i>`).join("")}
+          <div class="czone" id="cz${sp.sprint}" style="width:${sp.planned/CAPMAX*100}%"></div>
+          <div class="cdelta" id="cx${sp.sprint}"></div>
+          <div class="cused" id="cu${sp.sprint}"></div>
+          <div class="cplan" style="left:${sp.planned/CAPMAX*100}%"><span>planned ${sp.planned}</span></div>
+        </div>
+        <div class="vel" id="vel${sp.sprint}">Waiting for the roll…</div>
+      </div>
+      <div id="rows${sp.sprint}">${rows}</div>
+      ${extra.map(e => `<div class="note">${e}</div>`).join("")}
+      <div class="note bvnote" id="bvn${sp.sprint}" style="visibility:hidden">Added BV ${sp.addedBV} · cumulative BV ${sp.cumBV}</div></div>`;
+  }).join("");
+
+  let html = `<tr><th>Sprint</th><th>Planned / actual velocity</th><th>Actual SP</th><th>Added BV</th><th>Cumulative BV</th>${SH.map(s => `<th>${s}</th>`).join("")}</tr>`;
+  html += `<tr><td>Start</td><td></td><td></td><td></td><td></td>${SH.map(() => "<td>0</td>").join("")}</tr>`;
+  g.sprints.forEach(sp => html += `<tr class="rowhide" id="row${sp.sprint}"><td>${sp.sprint}</td><td>${sp.planned} / ${sp.actual}</td><td>${sp.used}</td><td>${sp.addedBV}</td><td>${sp.cumBV}</td>${sp.happiness.map(h => `<td class="${h<0?"neg":""}">${h}</td>`).join("")}</tr>`);
+  html += `<tr class="tot rowhide" id="rowP"><td>Points</td><td></td><td></td><td></td><td>${g.bv} ×100 = ${g.bv*100}</td>${g.happiness.map(h => `<td>${h*25}</td>`).join("")}</tr>`;
+  html += `<tr class="tot rowhide" id="rowT"><td colspan="10" style="text-align:right">Total: ${g.score.toLocaleString()}</td></tr>`;
+  $("sheet").innerHTML = html;
+
+  $("hap").innerHTML = SH.map((s, i) => `<div class="hrow"><span>${s}</span><div class="htrack"><div class="mid"></div><div class="hb" id="hb${i}" style="left:50%;width:0%"></div></div><b id="hv${i}">0</b></div>`).join("");
+}
+
+function setHappiness(h){
+  const maxAbs = Math.max(10, ...h.map(Math.abs));
+  h.forEach((v, i) => {
+    const w = Math.abs(v) / maxAbs * 50;
+    const bar = $("hb"+i);
+    bar.style.left = (v >= 0 ? 50 : 50 - w) + "%"; bar.style.width = w + "%";
+    bar.style.background = v >= 0 ? "var(--pos)" : "var(--neg)";
+    const lab = $("hv"+i); lab.textContent = (v > 0 ? "+" : "") + v; lab.className = v < 0 ? "neg" : "";
+  });
+}
+
+async function animate(g, dice, ms){
+  shell(g, ms);
+  drawStrip(dice, true);
+  const ctl = $("dice").closest(".card").getBoundingClientRect();
+  if (ctl.top < 0 || ctl.top > innerHeight * 0.5) $("dice").closest(".card").scrollIntoView({ block: "start", behavior: fast ? "auto" : "smooth" });
+  let mask = 0, shown = 0;
+  for (const sp of g.sprints){
+    const i = sp.sprint, card = $("sp"+i);
+    card.classList.remove("wait"); card.classList.add("active");
+    const r = card.getBoundingClientRect();
+    if (i > 1 && (r.top > innerHeight * 0.6 || r.top < 0)) card.scrollIntoView({ block: "start", behavior: fast ? "auto" : "smooth" });
+    await sleep(sp.plan ? 600 : 250);
+    await tumble(i, sp.die);
+    const pip = $("pip"+i); pip.textContent = sp.die; void pip.offsetWidth; pip.classList.add("landed");
+    await capacity(sp);
+    let used = 0;
+    for (const row of $("rows"+i).querySelectorAll(".story")){
+      const c = +row.dataset.c, ok = row.dataset.final === "done";
+      row.classList.remove("hide"); row.classList.add("working");
+      await sleep(sp.plan ? 200 : 120);
+      row.classList.remove("working", "queued");
+      row.classList.add(row.dataset.final, ok ? "in" : "shake");
+      if (ok){
+        if (c > 0){ const seg = document.createElement("b"); seg.className = "seg"; seg.style.width = `calc(${c / CAPMAX * 100}% - 2px)`; seg.title = "#" + row.querySelector(".id").textContent.slice(1) + " · " + c + " SP"; seg.textContent = c >= 2 ? "#" + row.querySelector(".id").textContent.slice(1) : ""; $("cu"+i).appendChild(seg); }
+        used += c;
+      } else { row.querySelector(".sk").hidden = false; flashOver(i, used, c, sp.actual); }
+      $("vel"+i).innerHTML = `<b>${used}</b> of ${sp.actual} SP used · ${sp.actual - used} left`;
+      await sleep(sp.plan ? 160 : 90);
+    }
+    sp.done.forEach(id => mask |= C.bit(id));
+    $("bvn"+i).style.visibility = "visible";
+    $("row"+i).classList.remove("rowhide");
+    $("kBV").textContent = sp.cumBV;
+    $("kH").textContent = sp.happiness.reduce((a,b) => a+b, 0);
+    setHappiness(sp.happiness);
+    const sc = C.score(mask);
+    await countTo($("kScore"), shown, sc, 700); shown = sc;
+    card.classList.remove("active");
+    await sleep(250);
+  }
+  $("rowP").classList.remove("rowhide"); $("rowT").classList.remove("rowhide");
+  drawStrip(dice, false);
+}
+
+async function capacity(sp){
+  const i = sp.sprint, d = sp.actual - sp.planned, zone = $("cz"+i), x = $("cx"+i), badge = $("cd"+i);
+  const P = sp.planned / CAPMAX * 100, A = sp.actual / CAPMAX * 100;
+  badge.className = "delta " + (d < 0 ? "neg" : d > 0 ? "pos" : "zero");
+  badge.textContent = d < 0 ? `${d} SP · rough sprint` : d > 0 ? `+${d} SP · lucky roll` : "on plan";
+  void badge.offsetWidth; badge.classList.add("pop");
+  if (d > 0){ x.className = "cdelta gain"; x.style.left = P + "%"; x.style.width = "0%"; void x.offsetWidth; x.style.width = (A - P) + "%"; }
+  if (d < 0){ x.className = "cdelta loss"; x.style.left = A + "%"; x.style.width = (P - A) + "%"; }
+  zone.style.width = A + "%";
+  const n = $("cn"+i); n.classList.add(d < 0 ? "downc" : d > 0 ? "upc" : "samec");
+  await countTo(n, sp.planned, sp.actual, 650);
+  $("vel"+i).innerHTML = `Planned ${sp.planned} → actual <b>${sp.actual}</b> SP · 0 used`;
+  await sleep(450);
+}
+function flashOver(i, used, c, actual){
+  const g = document.createElement("div"); g.className = "ghost";
+  g.style.left = (used / CAPMAX * 100) + "%"; g.style.width = (c / CAPMAX * 100) + "%";
+  $("cu"+i).parentNode.appendChild(g);
+  setTimeout(() => g.remove(), fast ? 0 : 700);
+}
+
+function storyRow(s, c, final, tagHtml, start){
+  return `<div class="story ${start}" data-final="${final}" data-c="${c}"><span class="id">#${s.id}</span><div>${tagHtml}${s.want}${s.effect ? `<div class="fx">Effect: ${s.effect}</div>` : ""}</div><span class="meta">${c} SP · ${s.bv} BV<span class="sk" hidden> · skipped</span></span></div>`;
+}
+
+function drawStrip(dice, hideCur){
+  const svg = $("strip"); const W = svg.clientWidth || 520, H = 190;
+  const modes = ["A","B","G"], colors = {A:"var(--s1)",B:"var(--s2)",G:"var(--s3)"};
+  const scores = modes.flatMap(m => STATS[m].map(r => r.score));
+  const lo = Math.floor(Math.min(...scores)/500)*500, hi = Math.ceil(Math.max(...scores)/500)*500;
+  const x = v => 70 + (v - lo) / (hi - lo) * (W - 90);
+  const cur = dice.map(d => d <= 2 ? 1 : d <= 4 ? 3 : 5).join(",");
+  let s = "";
+  for (let v = lo; v <= hi; v += 500) s += `<line x1="${x(v)}" x2="${x(v)}" y1="10" y2="${H-26}" stroke="#eee5da"/><text x="${x(v)}" y="${H-10}" font-size="11" text-anchor="middle" fill="#6b6159">${v.toLocaleString()}</text>`;
+  modes.forEach((m, i) => {
+    const y = 34 + i * 48;
+    s += `<text x="0" y="${y+4}" font-size="12" fill="#1f1a16" font-weight="600">${m === "G" ? "Baseline" : "Mode " + m}</text>`;
+    const groups = {}; STATS[m].forEach(r => (groups[r.score] = groups[r.score] || []).push(r));
+    const pos = new Map(); Object.values(groups).forEach(gr => gr.forEach((r, j) => pos.set(r, (j - (gr.length - 1) / 2) * Math.min(5, 36 / Math.max(1, gr.length - 1)))));
+    STATS[m].forEach(r => {
+      const jitter = pos.get(r);
+      const isCur = !hideCur && r.dice.join(",") === cur;
+      s += `<circle cx="${x(r.score)}" cy="${y + jitter}" r="${isCur ? 6 : 3.5}" fill="${colors[m]}" fill-opacity="${isCur?1:.65}" stroke="${isCur?"#1f1a16":"#fff"}" stroke-width="${isCur?2:1}" data-t="${(m==="G"?"Baseline":"Mode "+m)} · dice bands ${r.dice.map(d=>band(d)).join(" / ")}<br><b>${r.score.toLocaleString()}</b> points"/>`;
+      s += `<circle cx="${x(r.score)}" cy="${y + jitter}" r="9" fill="transparent" data-t="${(m==="G"?"Baseline":"Mode "+m)} · dice bands ${r.dice.map(d=>band(d)).join(" / ")}<br><b>${r.score.toLocaleString()}</b> points"/>`;
+    });
+    const a = STATS[m].reduce((p, r) => p + r.score, 0) / 27;
+    s += `<rect x="${x(a)-2}" y="${y-14}" width="4" height="28" rx="2" fill="#1f1a16" data-t="${m==="G"?"Baseline":"Mode "+m} average: <b>${Math.round(a).toLocaleString()}</b>"/>`;
+  });
+  svg.innerHTML = s;
+  svg.querySelectorAll("[data-t]").forEach(el => { el.onmousemove = e => showTip(e, el.dataset.t); el.onmouseleave = hideTip; });
+  // stats table
+  let t = `<tr><th class="l">Mode</th><th>Average</th><th>Worst</th><th>Best</th><th>vs. B (perfect info)</th></tr>`;
+  const avgB = STATS.B.reduce((p, r) => p + r.score, 0) / 27;
+  modes.forEach(m => { const sc = STATS[m].map(r => r.score); const a = sc.reduce((p,q)=>p+q,0)/27;
+    t += `<tr><td class="l">${MODE_NAME[m]}</td><td><b>${Math.round(a).toLocaleString()}</b></td><td>${Math.min(...sc).toLocaleString()}</td><td>${Math.max(...sc).toLocaleString()}</td><td>${m==="B"?"–":((a/avgB*100).toFixed(1)+"%")}</td></tr>`; });
+  $("statTable").innerHTML = t;
+}
+
+// library
+(function(){
+  let t = `<tr><th>ID</th><th>Round</th><th class="l">Story</th><th>SP</th><th>BV</th><th>FM</th><th>LM</th><th>PA</th><th>PB</th><th>WC</th><th>Points</th><th class="l">Special effect</th></tr>`;
+  C.S.forEach(s => t += `<tr><td>${s.id}</td><td>${s.round}</td><td class="l">${s.role}: ${s.want}</td><td>${s.sp}</td><td>${s.bv}</td>${s.h.map(h=>`<td class="${h<0?"neg":""}">${h}</td>`).join("")}<td><b>${C.VAL[s.id]}</b></td><td class="l muted">${s.effect}</td></tr>`);
+  $("lib").innerHTML = t;
+})();
+run();
+</script>
+</body>
+</html>
